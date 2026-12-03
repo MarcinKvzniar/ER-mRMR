@@ -1,0 +1,83 @@
+import numpy as np
+import pytest
+from sklearn.feature_selection import mutual_info_classif
+
+from fsbench.feature_selection import SELECTORS, er_mrmr, mi_rank
+from fsbench.feature_selection.base import erank
+
+A = 1 / np.sqrt(2)
+R_COMB = np.array([[1, 0, A], [0, 1, A], [A, A, 1]])
+
+
+def test_erank_extremes():
+    "Test effective rank of extreme correlation matrices"
+    assert erank(np.eye(4)) == pytest.approx(4)
+    assert erank(np.ones((4, 4))) == pytest.approx(1)
+
+
+def test_combination_is_pairwise_moderate():
+    "Test effective rank of a combination of two pairwise moderate correlated variables"
+    assert R_COMB[0, 2] == pytest.approx(0.71, abs=0.01)
+    assert -0.5 * np.log(1 - A**2) == pytest.approx(0.35, abs=0.01)
+
+
+def test_combination_is_fully_explained():
+    "Test effective rank of a combination of two pairwise moderate correlated variables"
+    rng = np.random.default_rng(0)
+    x12 = rng.normal(size=(500, 2))
+    x3 = x12.sum(axis=1) / np.sqrt(2)
+    resid = x3 - x12 @ np.linalg.lstsq(x12, x3)[0]
+    assert resid.var() / x3.var() == pytest.approx(0, abs=1e-12)
+
+
+def test_combination_gain_is_negative():
+    "Test effective rank of a combination of two pairwise moderate correlated variables"
+    assert erank(R_COMB) - erank(R_COMB[:2, :2]) == pytest.approx(-0.11, abs=0.005)
+
+
+def test_gain_at_most_one():
+    "Test effective rank gain is at most one"
+    rng = np.random.default_rng(0)
+    for _ in range(3000):
+        d = rng.integers(2, 8)
+        Z = rng.normal(size=(rng.integers(d, 30), d)) @ rng.normal(size=(d, d))
+        R = np.corrcoef(Z, rowvar=False)
+        assert erank(R) - erank(R[:-1, :-1]) <= 1
+
+
+def test_lambda_zero_is_mi_ranking():
+    "Test that lambda=0 returns the same ranking as mutual information"
+    rng = np.random.default_rng(0)
+    y = rng.integers(0, 2, 200)
+    X = rng.normal(size=(200, 8)) + y[:, None] * np.linspace(0, 2, 8)
+    np.testing.assert_array_equal(er_mrmr(X, y, 5, lam=0), mi_rank(X, y, 5))
+
+
+def test_ties_are_broken_by_mi():
+    "Test that when every candidate has gain <= 0 the one with the highest MI is taken"
+    rng = np.random.default_rng(0)
+    y = rng.integers(0, 2, 300)
+    a, b = rng.normal(size=(2, 300)) + np.array([[2], [0.5]]) * y
+    a, b = a - a.mean(), b - b.mean()
+    b -= (a @ b) / (a @ a) * a
+    X = np.c_[a, b, a - b, a + b, a + 2 * b, 2 * a - b]
+    r = mutual_info_classif(X, y, random_state=0)
+    assert er_mrmr(X, y, 3, lam=1)[2] == 2 + np.argmax(r[2:]) == 3
+
+
+@pytest.mark.parametrize("select", SELECTORS.values(), ids=SELECTORS)
+def test_k_larger_than_d_returns_all_features(select):
+    "Test that k larger than d returns all features"
+    rng = np.random.default_rng(0)
+    X, y = rng.normal(size=(100, 5)), rng.integers(0, 2, 100)
+    assert sorted(select(X, y, 8)) == list(range(5))
+
+
+@pytest.mark.parametrize("name", ["er_mrmr", "mifs", "mrmr", "jmi", "jmim", "omp"])
+def test_duplicate_is_not_second(name):
+    "Test that a copy of the first feature loses to a weaker but new relevant feature"
+    rng = np.random.default_rng(0)
+    y = rng.integers(0, 2, 300)
+    a, b = rng.normal(size=(2, 300)) + np.array([[2], [1]]) * y
+    X = np.c_[a, a + 0.01 * rng.normal(size=300), b, rng.normal(size=(300, 3))]
+    assert SELECTORS[name](X, y, 2)[1] == 2
