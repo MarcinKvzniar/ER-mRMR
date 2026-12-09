@@ -1,6 +1,8 @@
 import numpy as np
+import pytest
 from sklearn.linear_model import LogisticRegression
 
+from fsbench import run as run_module
 from fsbench.data import REAL, SYNTHETIC, load
 from fsbench.evaluate import evaluate
 
@@ -25,3 +27,12 @@ def test_rows_and_original_indices():
     assert len(rows) == 10 * 2
     assert all(0 <= r["bacc"] <= 1 for r in rows)
     np.testing.assert_array_equal(rows[0]["ranking"], np.arange(1, 11))
+
+
+def test_run_adds_subset_metrics_and_caches(tmp_path, monkeypatch):
+    "Test that run adds coverage and redundancy, and reads the cached file the second time"
+    monkeypatch.setattr(run_module, "RESULTS", tmp_path)
+    rows = run_module.run("base", "all_features")
+    assert {r["k"] for r in rows} == {38} and rows[0]["coverage"] == pytest.approx(1)
+    assert (tmp_path / "base" / "all_features" / "0.pkl").exists()
+    assert [r["bacc"] for r in run_module.run("base", "all_features")] == [r["bacc"] for r in rows]

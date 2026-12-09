@@ -27,7 +27,7 @@ def splits(y, seed=0):
 
 
 def evaluate(X, y, select, K=20, ks=KS, classifiers=CLASSIFIERS, seed=0):
-    """One row per (split, k, classifier).
+    """One row per (split, k, classifier). ks=None evaluates the whole ranking.
     Preprocessing and selection are fitted on the training part only."""
     rows = []
     for split, (tr, te) in enumerate(splits(y, seed)):
@@ -37,7 +37,8 @@ def evaluate(X, y, select, K=20, ks=KS, classifiers=CLASSIFIERS, seed=0):
         S = select(Xtr, y[tr], K)
         t = time.perf_counter() - t
         ranking = prep[0].get_support(indices=True)[S]
-        for k in [k for k in ks if k <= len(S)]:
+
+        for k in [len(S)] if ks is None else [k for k in ks if k <= len(S)]:
             for name, clf in classifiers.items():
                 pred = clone(clf).fit(Xtr[:, S[:k]], y[tr]).predict(Xte[:, S[:k]])
                 rows.append(
