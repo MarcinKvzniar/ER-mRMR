@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from sklearn.feature_selection import mutual_info_classif
 
-from fsbench.feature_selection import SELECTORS, er_mrmr, mi_rank
+from fsbench.feature_selection import SELECTORS, er_mrmr, mi_rank, random
 from fsbench.feature_selection.base import erank
 
 A = 1 / np.sqrt(2)
@@ -53,6 +53,22 @@ def test_lambda_zero_is_mi_ranking():
     np.testing.assert_array_equal(er_mrmr(X, y, 5, lam=0), mi_rank(X, y, 5))
 
 
+def test_auto_lambda_is_lowest_for_independent_features():
+    "Test that lam='auto' on uncorrelated data equals the lower clip lam=0.1"
+    rng = np.random.default_rng(0)
+    y = rng.integers(0, 2, 2000)
+    X = rng.normal(size=(2000, 8)) + y[:, None] * np.linspace(0, 1, 8)
+    np.testing.assert_array_equal(er_mrmr(X, y, 5, lam="auto"), er_mrmr(X, y, 5, lam=0.1))
+
+
+def test_random_is_reproducible_and_differs_between_splits():
+    "Test that random gives the same ranking for the same labels and another for other labels"
+    rng = np.random.default_rng(0)
+    X, y = rng.normal(size=(100, 30)), rng.integers(0, 2, 100)
+    np.testing.assert_array_equal(random(X, y, 10), random(X, y, 10))
+    assert not np.array_equal(random(X, y, 10), random(X, y[::-1], 10))
+
+
 def test_ties_are_broken_by_mi():
     "Test that when every candidate has gain <= 0 the one with the highest MI is taken"
     rng = np.random.default_rng(0)
@@ -73,7 +89,7 @@ def test_k_larger_than_d_returns_all_features(select):
     assert sorted(select(X, y, 8)) == list(range(5))
 
 
-@pytest.mark.parametrize("name", ["er_mrmr", "mifs", "mrmr", "jmi", "jmim", "omp"])
+@pytest.mark.parametrize("name", ["er_mrmr", "er_mrmr_auto", "mifs", "mrmr", "jmi", "jmim", "omp"])
 def test_duplicate_is_not_second(name):
     "Test that a copy of the first feature loses to a weaker but new relevant feature"
     rng = np.random.default_rng(0)
