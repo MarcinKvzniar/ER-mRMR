@@ -1,5 +1,5 @@
 import numpy as np
-from sklearn.metrics import mutual_info_score
+from scipy.special import entr
 
 from .base import greedy, relevance
 
@@ -11,23 +11,39 @@ def binned(X):
     return X.argsort(0).argsort(0) * NB // len(X)
 
 
+def H(*V):
+    "Joint entropy of integer arrays, one value per column of the broadcast (n x d) code"
+    Z = 0
+
+    for v in V:
+        Z = Z * (v.max() + 1) + v.reshape(len(v), -1)
+   
+    m, d = Z.max() + 1, Z.shape[1]
+    counts = np.bincount((Z + m * np.arange(d)).ravel(), minlength=m * d).reshape(d, m)
+
+    return entr(counts / len(Z)).sum(1)
+
+
+def cmi(a, b, z):
+    "I(a; b | z) for every column of a"
+    return H(a, z) + H(b, z) - H(a, b, z) - H(z)
+
+
 def pair_mi(a, b, y):
-    "I(x_a; x_b)"
-    return mutual_info_score(a, b)
+    "I(a; b) for every column of a"
+    return H(a) + H(b) - H(a, b)
 
 
 def joint_mi(a, b, y):
-    "I(x_a, x_b; y)"
-    return mutual_info_score(a * NB + b, y)
+    "I(a, b; y) for every column of a"
+    return H(a, b) + H(y) - H(a, b, y)
 
 
 def mi_greedy(X, y, k, term, score, random_state=0):
     "Greedy selection with MI relevance and an MI term with each selected feature"
     Xb = binned(X)
 
-    return greedy(
-        relevance(X, y, random_state), k, lambda s: [term(f, Xb[:, s], y) for f in Xb.T], score
-    )
+    return greedy(relevance(X, y, random_state), k, lambda s: term(Xb, Xb[:, s], y), score)
 
 
 def mi_rank(X, y, k, random_state=0):
@@ -53,3 +69,20 @@ def jmi(X, y, k, random_state=0):
 def jmim(X, y, k, random_state=0):
     "JMIM (Bennasar et al. 2015): smallest joint MI with the class"
     return mi_greedy(X, y, k, joint_mi, lambda r, T: T.min(0), random_state)
+
+
+def relax_mrmr(X, y, k, random_state=0):
+    "RelaxMRMR (Vinh et al. 2016, Eq. 29): mRMR plus class-conditional and three-way MI terms"
+    Xb, r = binned(X), relevance(X, y, random_state)
+    C = list(range(len(r)))
+    S, red, inter = [C.pop(int(np.argmax(r)))], 0, 0
+    
+    while len(S) < min(k, len(r)):
+        s = Xb[:, S[-1]]
+        red += pair_mi(Xb, s, y) - cmi(Xb, s, y)
+        inter += sum(cmi(Xb, s, Xb[:, i]) + cmi(Xb, Xb[:, i], s) for i in S[:-1])
+        m = len(S)
+        score = r - red / m - inter / max(m * (m - 1), 1)
+        S.append(C.pop(int(np.argmax(score[C]))))
+
+    return np.array(S)

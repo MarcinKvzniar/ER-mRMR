@@ -1,9 +1,11 @@
 import numpy as np
 import pytest
 from sklearn.feature_selection import mutual_info_classif
+from sklearn.metrics import mutual_info_score
 
 from fsbench.feature_selection import SELECTORS, er_mrmr, mi_rank, random
 from fsbench.feature_selection.base import erank
+from fsbench.feature_selection.mi import binned, cmi, joint_mi, pair_mi
 
 A = 1 / np.sqrt(2)
 R_COMB = np.array([[1, 0, A], [0, 1, A], [A, A, 1]])
@@ -89,7 +91,10 @@ def test_k_larger_than_d_returns_all_features(select):
     assert sorted(select(X, y, 8)) == list(range(5))
 
 
-@pytest.mark.parametrize("name", ["er_mrmr", "er_mrmr_auto", "mifs", "mrmr", "jmi", "jmim", "omp"])
+@pytest.mark.parametrize(
+    "name",
+    ["er_mrmr", "er_mrmr_auto", "mifs", "mrmr", "jmi", "jmim", "relax_mrmr", "omp", "hsic_lasso"],
+)
 def test_duplicate_is_not_second(name):
     "Test that a copy of the first feature loses to a weaker but new relevant feature"
     rng = np.random.default_rng(0)
@@ -97,3 +102,15 @@ def test_duplicate_is_not_second(name):
     a, b = rng.normal(size=(2, 300)) + np.array([[2], [1]]) * y
     X = np.c_[a, a + 0.01 * rng.normal(size=300), b, rng.normal(size=(300, 3))]
     assert SELECTORS[name](X, y, 2)[1] == 2
+
+
+def test_binned_mi_matches_sklearn():
+    "Test the vectorised plug-in MI terms against mutual_info_score on binned data"
+    rng = np.random.default_rng(0)
+    Xb, y = binned(rng.normal(size=(300, 4))), rng.integers(0, 3, 300)
+    a, b, z = Xb[:, 0], Xb[:, 1], Xb[:, 2]
+    assert pair_mi(Xb, b, y)[0] == pytest.approx(mutual_info_score(a, b))
+    assert joint_mi(Xb, b, y)[0] == pytest.approx(mutual_info_score(a * 5 + b, y))
+    assert cmi(Xb, b, z)[0] == pytest.approx(
+        mutual_info_score(a, b * 5 + z) - mutual_info_score(a, z)
+    )
