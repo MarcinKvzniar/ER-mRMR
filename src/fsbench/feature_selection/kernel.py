@@ -15,8 +15,8 @@ def hsic_lasso(X, y, k, B=20, M=3, random_state=0):
     "Block HSIC Lasso (Climente-Gonzalez et al. 2019): order of entry on the nonnegative LARS path"
     rng = np.random.default_rng(random_state)
     n = len(X)
-    idx = np.concatenate([rng.permutation(n)[:n // B * B] for _ in range(M)]).reshape(-1, B)
-    
+    idx = np.concatenate([rng.permutation(n)[: n // B * B] for _ in range(M)]).reshape(-1, B)
+
     Xb, yb = scale(X)[idx], y[idx]
     Kx = centred(np.exp(-0.5 * (Xb[:, :, None] - Xb[:, None]) ** 2))
     same = yb[:, :, None] == yb[:, None]

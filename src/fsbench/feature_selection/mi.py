@@ -17,7 +17,7 @@ def H(*V):
 
     for v in V:
         Z = Z * (v.max() + 1) + v.reshape(len(v), -1)
-   
+
     m, d = Z.max() + 1, Z.shape[1]
     counts = np.bincount((Z + m * np.arange(d)).ravel(), minlength=m * d).reshape(d, m)
 
@@ -76,7 +76,7 @@ def relax_mrmr(X, y, k, random_state=0):
     Xb, r = binned(X), relevance(X, y, random_state)
     C = list(range(len(r)))
     S, red, inter = [C.pop(int(np.argmax(r)))], 0, 0
-    
+
     while len(S) < min(k, len(r)):
         s = Xb[:, S[-1]]
         red += pair_mi(Xb, s, y) - cmi(Xb, s, y)

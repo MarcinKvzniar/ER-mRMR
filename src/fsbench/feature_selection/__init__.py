@@ -1,6 +1,6 @@
 from functools import partial
 
-from .er_mrmr import er_mrmr
+from .er_mrmr import additive, er_mrmr
 from .kernel import hsic_lasso
 from .linear import fcq, omp, rfe
 from .mi import jmi, jmim, mi_rank, mifs, mrmr, relax_mrmr
@@ -13,6 +13,7 @@ SELECTORS = {
 }
 SELECTORS |= {
     "er_mrmr_auto": partial(er_mrmr, lam="auto"),
+    "er_mrmr_additive": partial(er_mrmr, rule=additive),
     "random": random,
     "all_features": all_features,
 }
