@@ -27,7 +27,9 @@ def run(dataset, selector, seed=0):
             row["coverage"] = coverage(X, S)
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(pickle.dumps(rows))
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(pickle.dumps(rows))
+    tmp.replace(path)
 
     return rows
 
