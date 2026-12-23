@@ -26,11 +26,12 @@ def splits(y, seed=0):
     )
 
 
-def evaluate(X, y, select, K=20, ks=KS, classifiers=CLASSIFIERS, seed=0):
+def evaluate(X, y, select, K=20, ks=KS, classifiers=CLASSIFIERS, seed=0, cv=splits):
     """One row per (split, k, classifier). ks=None evaluates the whole ranking.
     Preprocessing and selection are fitted on the training part only."""
     rows = []
-    for split, (tr, te) in enumerate(splits(y, seed)):
+    
+    for split, (tr, te) in enumerate(cv(y, seed)):
         prep = make_pipeline(VarianceThreshold(), StandardScaler()).fit(X[tr])
         Xtr, Xte = prep.transform(X[tr]), prep.transform(X[te])
         t = time.perf_counter()
