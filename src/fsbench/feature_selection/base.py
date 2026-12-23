@@ -8,11 +8,17 @@ def relevance(X, y, random_state=0):
     return mutual_info_classif(X, y, random_state=random_state)
 
 
-def erank(R):
-    "Effective rank of a correlation (or Gram) matrix R"
+def spectrum(R):
+    "Nonzero eigenvalues of a correlation (or Gram) matrix R, summing to 1"
     p = np.linalg.eigvalsh(R)
     p = p[p > 1e-10 * p.max()]
-    p = p / p.sum()
+
+    return p / p.sum()
+
+
+def erank(R):
+    "Effective rank of a correlation (or Gram) matrix R"
+    p = spectrum(R)
 
     return np.exp(-p @ np.log(p))
 

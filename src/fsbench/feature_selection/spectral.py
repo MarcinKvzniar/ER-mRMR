@@ -1,11 +1,13 @@
 import numpy as np
 
-from .base import erank
+from .base import spectrum
 
 
 def entropy(G):
-    "Normalised SVD entropy (Alter et al.) of a data matrix given by its Gram matrix G"
-    return np.log(erank(G)) / np.log(len(G)) if len(G) > 1 else 0.0
+    "SVD entropy over log(rank) (Alter et al.) of a data matrix given by its Gram matrix G"
+    p = spectrum(G)
+
+    return -p @ np.log(p) / np.log(len(p)) if len(p) > 1 else 0.0
 
 
 def sfs1(X, y, k):
