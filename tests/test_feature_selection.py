@@ -3,9 +3,11 @@ import pytest
 from sklearn.feature_selection import mutual_info_classif
 from sklearn.metrics import mutual_info_score
 
-from fsbench.feature_selection import SELECTORS, er_mrmr, mi_rank, random
+from fsbench.feature_selection import ABLATIONS, LAMBDAS, SELECTORS, er_mrmr, mi_rank, random
 from fsbench.feature_selection.base import erank
+from fsbench.feature_selection.er_mrmr import low_mi, uncorrelated, unexplained
 from fsbench.feature_selection.mi import binned, cmi, joint_mi, pair_mi
+from fsbench.feature_selection.spectral import entropy
 
 A = 1 / np.sqrt(2)
 R_COMB = np.array([[1, 0, A], [0, 1, A], [A, A, 1]])
@@ -83,7 +85,9 @@ def test_ties_are_broken_by_mi():
     assert er_mrmr(X, y, 3, lam=1)[2] == 2 + np.argmax(r[2:]) == 3
 
 
-@pytest.mark.parametrize("select", SELECTORS.values(), ids=SELECTORS)
+@pytest.mark.parametrize(
+    "select", [*SELECTORS.values(), *ABLATIONS.values()], ids=[*SELECTORS, *ABLATIONS]
+)
 def test_k_larger_than_d_returns_all_features(select):
     "Test that k larger than d returns all features"
     rng = np.random.default_rng(0)
@@ -114,3 +118,40 @@ def test_binned_mi_matches_sklearn():
     assert cmi(Xb, b, z)[0] == pytest.approx(
         mutual_info_score(a, b * 5 + z) - mutual_info_score(a, z)
     )
+
+
+def test_equal_values_share_a_bin():
+    "Test that ties are never split, so a binary column stays binary and row order is irrelevant"
+    x = np.random.default_rng(0).permutation(np.arange(100) < 10).astype(float)[:, None]
+    assert mutual_info_score(x[:, 0], binned(x)[:, 0]) == pytest.approx(
+        mutual_info_score(x[:, 0], x[:, 0])
+    )
+    np.testing.assert_array_equal(binned(x[::-1]), binned(x)[::-1])
+
+
+def test_svd_entropy_is_normalised_by_rank():
+    "Test that orthogonal directions give entropy 1 even with more columns than samples"
+    Q = np.linalg.qr(np.random.default_rng(0).normal(size=(10, 4)))[0].T
+    assert entropy(Q.T @ Q) == pytest.approx(1)
+
+
+def test_low_mi_of_a_duplicate_is_zero():
+    "Test that an exact copy has no novelty, whether continuous or rare binary"
+    x = np.random.default_rng(0).normal(size=1000)
+    X = np.c_[x, x, x > 2, x > 2].astype(float)
+    np.testing.assert_allclose(low_mi(X, None, [0], [1]), 0, atol=1e-12)
+    np.testing.assert_allclose(low_mi(X, None, [2], [3]), 0, atol=1e-12)
+
+
+def test_set_level_gains_see_the_combination_and_pairwise_ones_do_not():
+    "Test the ablation gains on x3 = (x1 + x2) / sqrt(2) with x1 and x2 selected"
+    x12 = np.random.default_rng(0).normal(size=(5000, 2))
+    X = np.c_[x12, x12.sum(1) * A]
+    assert unexplained(X, R_COMB, [0, 1], [2])[0] == pytest.approx(0)
+    assert uncorrelated(X, R_COMB, [0, 1], [2])[0] == pytest.approx(1 - A)
+    assert low_mi(X, R_COMB, [0, 1], [2])[0] > 0.7
+
+
+def test_lambda_grid_names_resolve():
+    "Test that the lambda sweep has 11 values, all runnable"
+    assert len(LAMBDAS) == 11 and set(LAMBDAS.values()) <= set(SELECTORS | ABLATIONS)

@@ -1,6 +1,6 @@
 from functools import partial
 
-from .er_mrmr import additive, er_mrmr
+from .er_mrmr import additive, er_mrmr, low_mi, uncorrelated, unexplained
 from .kernel import hsic_lasso
 from .linear import fcq, omp, rfe
 from .mi import jmi, jmim, mi_rank, mifs, mrmr, relax_mrmr
@@ -13,7 +13,16 @@ SELECTORS = {
 }
 SELECTORS |= {
     "er_mrmr_auto": partial(er_mrmr, lam="auto"),
-    "er_mrmr_additive": partial(er_mrmr, rule=additive),
     "random": random,
     "all_features": all_features,
+}
+LAMBDAS = {round(i / 10, 1): f"er_mrmr@{i / 10}" for i in range(11)}
+LAMBDAS |= {0.0: "mi_rank", 0.5: "er_mrmr"}
+ABLATIONS = {
+    "er_mrmr_additive": partial(er_mrmr, rule=additive),
+    **{
+        f"er_mrmr_{g.__name__}": partial(er_mrmr, gain=g)
+        for g in (low_mi, uncorrelated, unexplained)
+    },
+    **{s: partial(er_mrmr, lam=lam) for lam, s in LAMBDAS.items() if s not in SELECTORS},
 }
