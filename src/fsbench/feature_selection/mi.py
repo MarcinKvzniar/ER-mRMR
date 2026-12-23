@@ -1,5 +1,6 @@
 import numpy as np
 from scipy.special import entr
+from scipy.stats import rankdata
 
 from .base import greedy, relevance
 
@@ -7,8 +8,8 @@ NB = 5
 
 
 def binned(X):
-    "Equal-frequency binning of every column into NB bins"
-    return X.argsort(0).argsort(0) * NB // len(X)
+    "Equal-frequency binning of every column into NB bins, equal values share a bin"
+    return ((rankdata(X, axis=0) - 1) * NB // len(X)).astype(int)
 
 
 def H(*V):
