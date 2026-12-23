@@ -6,15 +6,31 @@ mRMR scores redundancy only between pairs of features, so a feature that is a co
 
 ## Method
 
-For the selected subset $S$ with correlation matrix $R_S$ and eigenvalues $\mu_k$, let $p_k = \mu_k / \sum_i \mu_i$:
+For a set of features $S$, take the eigenvalues $\mu_k$ of its correlation matrix and scale them to sum to 1: $p_k = \mu_k / \sum_i \mu_i$. The **effective rank** says how many independent directions the set really has:
 
-$$\operatorname{erank}(S) = \exp\Big(-\sum_k p_k \log p_k\Big), \qquad g_j(S) = \operatorname{erank}(S \cup \{j\}) - \operatorname{erank}(S)$$
+```math
+\mathrm{erank}(S) = \exp\left(-\sum_k p_k \log p_k\right)
+```
 
-The gain $g_j$ is about 1 for a feature that adds a new direction and at most 0 for a combination of selected features. The first feature is the one with the highest MI. Each later step adds
+The **gain** says how much a candidate feature $j$ adds to the selected set $S$:
 
-$$j^\ast = \arg\max_{j \in C}\; \bar r_j^{\,1-\lambda}\,\max\big(g_j(S), 0\big)^{\lambda}, \qquad \bar r_j = r_j / \max_i r_i,$$
+```math
+g_j = \mathrm{erank}(S \cup \{j\}) - \mathrm{erank}(S)
+```
 
-where $r_j$ is the MI between feature $j$ and the class. Ties are broken by $\bar r_j$. With $\lambda = 0$ this is plain MI ranking, and with $\lambda = 1$ only the gain counts after the first feature. The default is $\lambda = 0.5$.
+It is about 1 for a feature that adds a new direction, and 0 or less for a combination of uncorrelated selected features.
+
+The first selected feature is the one with the highest MI with the class. Each later step adds the candidate with the highest score, with ties broken by MI:
+
+```math
+\mathrm{score}_j = \bar{r}_j^{1-\lambda} \cdot \max(g_j, 0)^{\lambda}
+```
+
+Here $\bar{r}_j$ is the MI between feature $j$ and the class, divided by the largest such MI. The weight $\lambda$ sets the balance:
+
+- $\lambda = 0$: plain MI ranking
+- $\lambda = 0.5$: the default
+- $\lambda = 1$: only the gain counts after the first feature
 
 ## Research questions
 
